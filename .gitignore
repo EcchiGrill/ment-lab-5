@@ -1,0 +1,5 @@
+*.pcap
+out*/
+suricata-lib/
+suricata-log/
+SHA256SUMS

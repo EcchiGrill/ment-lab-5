@@ -1,0 +1,23 @@
+# ЛР5, варіант 15 — власні правила Suricata (додаткове завдання, п. 1)
+# Базова лінія (п. 3): легітимні клієнти 10.55.58.71-88 звертаються лише до 10.55.58.10:80,
+# сумарно ~62 нові TCP-з'єднання/хв, пік 6 HTTP-запитів/с на сервер, не більше 3 з'єднань/с
+# і 23 з'єднань за 10 с від одного клієнта; ICMP echo в мережі не використовується.
+
+# 1. Сканування портів: багато SYN на не-веб порти від одного джерела.
+#    Легітимні клієнти не відкривають TCP-з'єднань на інші порти взагалі; навіть якби відкривали,
+#    20 за 5 с утричі більше за їхній піковий темп (6 з'єднань за 5 с на будь-які порти).
+alert tcp any any -> $HOME_NET ![80,443] (msg:"LR5 SCAN TCP SYN to many non-web ports from single source"; flags:S,12; threshold: type both, track by_src, count 20, seconds 5; classtype:attempted-recon; sid:9150001; rev:1;)
+
+# 2. ICMP-розвідка: серія echo request від одного джерела.
+#    Звичайний ping дає 1 запит/с (не більше 2-3 за 2 с), опитування адрес - десятки за секунду.
+alert icmp any any -> $HOME_NET any (msg:"LR5 RECON ICMP echo sweep from single source"; itype:8; threshold: type both, track by_src, count 5, seconds 2; classtype:attempted-recon; sid:9150002; rev:1;)
+
+# 3. HTTP flood на вебсервер (сумарна інтенсивність за призначенням).
+#    Пік легітимних запитів - 6/с; 100/с у 16 разів вище, і водночас удвічі нижче
+#    за середню інтенсивність атаки (221/с). src_ip у сповіщенні - адреса пакета,
+#    на якому досягнуто порогу, а не "атакувальник".
+alert http any any -> $HOME_NET 80 (msg:"LR5 DOS HTTP GET flood to web server (by_dst)"; flow:established,to_server; http.method; content:"GET"; threshold: type both, track by_dst, count 100, seconds 1; classtype:attempted-dos; sid:9150003; rev:1;)
+
+# 4. Джерело HTTP flood (інтенсивність від одного клієнта).
+#    Легітимний клієнт робить до ~8 запитів за 10 с; найповільніше джерело атаки - ~158 за 10 с.
+alert http any any -> $HOME_NET 80 (msg:"LR5 DOS HTTP request rate from single source (by_src)"; flow:established,to_server; http.method; content:"GET"; threshold: type both, track by_src, count 100, seconds 10; classtype:attempted-dos; sid:9150004; rev:1;)
